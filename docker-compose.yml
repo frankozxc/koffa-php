@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    container_name: koffa-php
+    ports:
+      - "8080:80"
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@demo.ru}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+    volumes:
+      - ./:/var/www/html

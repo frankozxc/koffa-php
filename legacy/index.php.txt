@@ -1,0 +1,130 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../app/db.php';
+require_once __DIR__ . '/../app/layout.php';
+
+$category = trim((string)($_GET['cat'] ?? ''));
+$queryText = trim((string)($_GET['q'] ?? ''));
+$sort = (string)($_GET['sort'] ?? 'default');
+$maxPriceRaw = trim((string)($_GET['max_price'] ?? ''));
+$maxPrice = ($maxPriceRaw !== '' && is_numeric($maxPriceRaw) && (float)$maxPriceRaw > 0) ? (float)$maxPriceRaw : null;
+
+$pdo = db();
+$categories = $pdo->query("SELECT DISTINCT category FROM products WHERE is_active = 1 ORDER BY category")->fetchAll(PDO::FETCH_COLUMN);
+
+$sql = "SELECT * FROM products WHERE is_active = 1";
+$params = [];
+if ($category !== '') { $sql .= " AND category = ?"; $params[] = $category; }
+if ($queryText !== '') {
+    $sql .= " AND (lower_ru(name) LIKE ? OR lower_ru(description) LIKE ?)";
+    $like = '%' . mb_strtolower($queryText) . '%';
+    $params[] = $like;
+    $params[] = $like;
+}
+if ($maxPrice !== null) { $sql .= " AND price <= ?"; $params[] = $maxPrice; }
+$sortWhitelist = [
+    'default' => 'category ASC, name ASC',
+    'price_asc' => 'price ASC',
+    'price_desc' => 'price DESC',
+    'name' => 'name ASC',
+    'new' => 'created_at DESC',
+];
+if (!isset($sortWhitelist[$sort])) $sort = 'default';
+$sql .= " ORDER BY " . $sortWhitelist[$sort];
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$products = $stmt->fetchAll();
+
+pageHeader('Меню кофейни', 'home');
+?>
+<section class="hero">
+  <div>
+    <p class="eyebrow">Локальная кофейня · свежая обжарка</p>
+    <h1>Кофе, который хочется<br>повторять каждый день</h1>
+    <p class="muted big">Эспрессо, десерты и выпечка из собственной мини-пекарни. Закажите онлайн — приготовим к вашему приходу.</p>
+    <div class="hero-actions">
+      <a class="btn" href="#menu">Смотреть меню</a>
+      <a class="btn ghost" href="#contacts">Как нас найти</a>
+    </div>
+    <div class="hero-stats">
+      <span><?= icon('cup', 16) ?> Своя обжарка зерна</span><span><?= icon('check', 16) ?> Выпечка каждое утро</span><span><?= icon('sparkles', 16) ?> Заказ за 15 минут</span>
+    </div>
+  </div>
+  <div class="hero-card"><img class="hero-photo" src="<?= e(unsplashPhoto('1554118811-1e0d58224f24', 800)) ?>" alt="Интерьер кофейни KOFFA" loading="lazy"><h3>Зерно недели</h3><p>Бразилия Серрадо<br><strong>в эспрессо сегодня</strong></p></div>
+</section>
+
+<section id="menu" class="section">
+  <div class="section-head">
+    <h2>Меню</h2>
+    <span class="muted">Найдено товаров: <?= count($products) ?></span>
+  </div>
+
+  <?php
+    $chipBase = [];
+    if ($queryText !== '') $chipBase['q'] = $queryText;
+    if ($sort !== 'default') $chipBase['sort'] = $sort;
+    if ($maxPrice !== null) $chipBase['max_price'] = $maxPriceRaw;
+  ?>
+  <div class="chips">
+    <a class="chip <?= $category === '' ? 'active' : '' ?>" href="?<?= e(http_build_query($chipBase)) ?>">Всё</a>
+    <?php foreach ($categories as $cat): ?>
+      <a class="chip <?= $category === $cat ? 'active' : '' ?>" href="?<?= e(http_build_query($chipBase + ['cat' => (string)$cat])) ?>"><?= e((string)$cat) ?></a>
+    <?php endforeach; ?>
+  </div>
+
+  <form method="get" action="/" class="filter-bar">
+    <?php if ($category !== ''): ?><input type="hidden" name="cat" value="<?= e($category) ?>"><?php endif; ?>
+    <label class="grow">Поиск<input name="q" value="<?= e($queryText) ?>" placeholder="Название или описание…"></label>
+    <label>Цена до, ₽<input type="number" name="max_price" min="0" step="10" value="<?= e($maxPriceRaw) ?>" placeholder="Любая"></label>
+    <label>Сортировка
+      <select name="sort">
+        <option value="default" <?= $sort === 'default' ? 'selected' : '' ?>>По умолчанию</option>
+        <option value="price_asc" <?= $sort === 'price_asc' ? 'selected' : '' ?>>Сначала дешевле</option>
+        <option value="price_desc" <?= $sort === 'price_desc' ? 'selected' : '' ?>>Сначала дороже</option>
+        <option value="name" <?= $sort === 'name' ? 'selected' : '' ?>>По названию</option>
+        <option value="new" <?= $sort === 'new' ? 'selected' : '' ?>>Сначала новые</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">Применить</button>
+    <a class="btn ghost" href="/">Сбросить</a>
+  </form>
+
+  <?php if (!$products): ?>
+    <p class="muted">Ничего не нашлось. Попробуйте другой запрос или категорию.</p>
+  <?php else: ?>
+    <div class="grid">
+      <?php foreach ($products as $p): ?>
+        <article class="card">
+          <?php if (!empty($p['image_url'])): ?>
+            <div class="card-img has-photo"><img src="<?= e($p['image_url']) ?>" alt="<?= e($p['name']) ?>" loading="lazy"><em><?= e($p['category']) ?></em></div>
+          <?php else: ?>
+            <div class="card-img"><span><?= e($p['emoji']) ?></span><em><?= e($p['category']) ?></em></div>
+          <?php endif; ?>
+          <div class="card-body">
+            <h3><?= e($p['name']) ?></h3>
+            <p class="muted"><?= e($p['description']) ?></p>
+            <div class="card-foot">
+              <strong><?= money((float)$p['price']) ?></strong>
+              <form method="post" action="/cart.php" class="inline-form">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="add">
+                <input type="hidden" name="product_id" value="<?= (int)$p['id'] ?>">
+                <button class="btn small" type="submit">В корзину</button>
+              </form>
+            </div>
+          </div>
+        </article>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+</section>
+
+<section class="section panel center">
+  <h2>Заходите в гости</h2>
+  <p class="muted">Расскажем о кофейне и покажем, как нас найти.</p>
+  <div class="hero-actions" style="justify-content:center">
+    <a class="btn" href="/about.php">О нас <?= icon('arrow', 18) ?></a>
+    <a class="btn ghost" href="/contact.php">Контакты</a>
+  </div>
+</section>
+<?php pageFooter(); ?>
