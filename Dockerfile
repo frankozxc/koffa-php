@@ -12,6 +12,7 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 
 WORKDIR /var/www/html
 COPY . .
-RUN mkdir -p data && chown -R www-data:www-data /var/www/html
+RUN mkdir -p data && chown -R www-data:www-data /var/www/html && chmod +x entrypoint.sh
 
 EXPOSE 80
+ENTRYPOINT ["./entrypoint.sh"]

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: koffa
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: ADMIN_EMAIL
+        value: admin@demo.ru
+      - key: ADMIN_PASSWORD
+        value: admin123
